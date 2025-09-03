@@ -1,0 +1,7 @@
+services:
+  web-snippets:
+    build: .
+    ports:
+      - "28000:8000"
+    restart: unless-stopped
+    # add environment variables if needed
