@@ -4,7 +4,7 @@ import logging
 import sys
 import time
 
-from websnippets.lazycache import LazyLoadCache
+from websnippets.cache import LazyLoadCache
 from websnippets.browser import BrowserFactory
 from websnippets.webutils import first_node_by_selector
 

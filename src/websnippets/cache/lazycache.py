@@ -29,12 +29,14 @@ class LazyLoadCache(Cache[K, V]):
         max_stale: int = 0,
         refresh_backoff: int = 30,
         load_on_miss: bool = False,
+        wait_for_load: bool = False,
     ) -> None:
         super().__init__(ttl=ttl)
         self.lazy_load = lazy_load
         self.max_stale = max(int(max_stale), 0)
         self.refresh_backoff = max(int(refresh_backoff), 1)
         self.load_on_miss = bool(load_on_miss)
+        self.wait_for_load = bool(wait_for_load)
 
         self._lock = threading.RLock()
         self._refreshing: set[K] = set()
@@ -59,7 +61,6 @@ class LazyLoadCache(Cache[K, V]):
 
     def _refresh_worker(self, key: K) -> None:
         try:
-            # Loader außerhalb Lock
             log.debug("executing lazy_load for key %r", key)
             result = self.lazy_load(key)  # type: ignore[misc]
             if isinstance(result, tuple) and len(result) == 2:
@@ -88,7 +89,12 @@ class LazyLoadCache(Cache[K, V]):
 
             if entry is None:
                 if self.lazy_load and self.load_on_miss:
-                    self._spawn_refresh_if_needed(key)
+                    if self.wait_for_load:
+                        self._refresh_worker(key)
+                        entry = self._entries.get(key)
+                        return entry.value if entry else default
+                    else:
+                        self._spawn_refresh_if_needed(key)
                 return default
 
             if not self._expired(entry):

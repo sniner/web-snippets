@@ -4,6 +4,7 @@ import logging
 import os
 import time
 import traceback
+from dataclasses import dataclass
 from typing import Optional, Tuple
 
 from . import assets, snippet
@@ -22,24 +23,38 @@ KACHELMANN_DEFAULT_LOCATION="2950159-berlin"
 KACHELMANN_TREND_DIV_SELECTOR = "#weather-overview-14daystrend"
 KACHELMANN_TREND_SHORT_SELECTOR = ".trend14days-diagram-short"
 
-_kachelmann_cache: cache.Cache[str, str] = cache.Cache()
 
-def get_kachelmann_trend(location: str) -> Tuple[str, str, int]:
+@dataclass
+class CacheItem:
+    url: str
+    fragment: str
+    status_code: int
+
+def get_kachelmann_trend(location: str) -> CacheItem:
     page_url = f"https://kachelmannwetter.com/de/wetter/{location}"
     try:
-        frag = _kachelmann_cache.get(page_url)
-        if not frag:
-            with browser.BrowserFactory().chrome() as b:
-                page = b.get(page_url, ready_selector=KACHELMANN_TREND_DIV_SELECTOR)
-            frag = webutils.first_fragment_by_selector(page, KACHELMANN_TREND_SHORT_SELECTOR, outer=True)
+        with browser.BrowserFactory().chrome() as b:
+            page = b.get(page_url, ready_selector=KACHELMANN_TREND_DIV_SELECTOR)
+        frag = webutils.first_fragment_by_selector(page, KACHELMANN_TREND_SHORT_SELECTOR, outer=True)
+        if frag:
             base_for_assets = webutils.origin(page_url)
             frag = assets.rewrite_assets(frag, base_url=base_for_assets)
-            _kachelmann_cache.set(page_url, frag)
-        return frag, page_url, 200
+        else:
+            frag = "<p>Inhalt nicht gefunden</p>"
+        return CacheItem(page_url, frag, 200)
     except Exception as e:
         if commons.DEBUG:
             log.error("URL: {page_url} -> {e}\n{traceback.format_exc()}")
-        return f"<p><b>ERROR:</b> {e}</p>", page_url, 502
+        return CacheItem(page_url, f"<p><b>ERROR:</b> {e}</p>", 502)
+
+
+_kachelmann_cache: cache.LazyLoadCache[str, CacheItem] = cache.LazyLoadCache(
+    lazy_load=get_kachelmann_trend,
+    load_on_miss=True,
+    wait_for_load=True,
+    ttl=3600*3,
+    max_stale=3600*24,
+)
 
 
 @router.get("/api/v1/kachelmann/14daystrend/{location}", response_class=HTMLResponse)
@@ -47,8 +62,17 @@ def kachelmann_div(
     request: Request,
     location: str = Path(..., pattern=r"^[0-9]+-[a-z0-9\-]+$"),
 ) -> HTMLResponse:
-    result, url, code = get_kachelmann_trend(location)
-    return HTMLResponse(
-        snippet.document(snippet=result, url=url),
-        status_code=code,
-    )
+    item = _kachelmann_cache.get(location)
+    if item:
+        return HTMLResponse(
+            snippet.document(snippet=item.fragment, url=item.url),
+            status_code=item.status_code,
+        )
+    else:
+        return HTMLResponse(
+            snippet.document(
+                snippet="<p><b>INFO:</b> No data available yet</p>",
+                url=str(request.url),
+            ),
+            status_code=200,
+        )

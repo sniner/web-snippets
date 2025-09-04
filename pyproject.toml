@@ -1,6 +1,6 @@
 [project]
 name = "web-snippets"
-version = "0.1.1"
+version = "0.1.2"
 description = "REST API for misc web snippets for usage in dashboards (e.g. HomeAssistant)"
 readme = "README.md"
 authors = [{ name = "Stefan Schönberger", email = "stefan@sniner.dev" }]
