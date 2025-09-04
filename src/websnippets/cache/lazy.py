@@ -4,7 +4,7 @@ from typing import Any, Callable, Dict, Tuple, Union, Optional
 import threading
 import logging
 
-from .cache import Cache, CacheEntry, K, V, _now
+from .base import Cache, CacheEntry, K, V, _now
 
 log = logging.getLogger(__name__)
 

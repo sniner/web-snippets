@@ -32,6 +32,7 @@ class CacheItem:
 
 def get_kachelmann_trend(location: str) -> CacheItem:
     page_url = f"https://kachelmannwetter.com/de/wetter/{location}"
+    print("RELOAD")
     try:
         with browser.BrowserFactory().chrome() as b:
             page = b.get(page_url, ready_selector=KACHELMANN_TREND_DIV_SELECTOR)
@@ -48,14 +49,21 @@ def get_kachelmann_trend(location: str) -> CacheItem:
         return CacheItem(page_url, f"<p><b>ERROR:</b> {e}</p>", 502)
 
 
-_kachelmann_cache: cache.LazyLoadCache[str, CacheItem] = cache.LazyLoadCache(
+# _kachelmann_cache: cache.LazyLoadCache[str, CacheItem] = cache.LazyLoadCache(
+#     lazy_load=get_kachelmann_trend,
+#     load_on_miss=True,
+#     wait_for_load=True,
+#     ttl=3600*3,
+#     max_stale=3600*24,
+# )
+
+_kachelmann_cache: cache.ActiveLoadCache[str, CacheItem] = cache.ActiveLoadCache(
     lazy_load=get_kachelmann_trend,
     load_on_miss=True,
     wait_for_load=True,
-    ttl=3600*3,
-    max_stale=3600*24,
+    ttl=3600*3,  # Daten bleiben 3 Stunden frisch
+    scan_interval=600,  # alle 10 Minuten nach veralteten Einträgen suchen
 )
-
 
 @router.get("/api/v1/kachelmann/14daystrend/{location}", response_class=HTMLResponse)
 def kachelmann_div(

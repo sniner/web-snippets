@@ -1,8 +1,11 @@
-from .cache import (
+from .base import (
     Cache,
     CacheEntry,
 )
-from .lazycache import (
+from .lazy import (
     LazyLoadCache,
     LazyLoadRet,
+)
+from .active import (
+    ActiveLoadCache,
 )
