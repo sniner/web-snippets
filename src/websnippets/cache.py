@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import time
 from dataclasses import dataclass
-from typing import Any, Dict, Hashable, Optional, TypeVar, Generic
+from typing import Any, Dict, Generic, Hashable, Optional, TypeVar, Union
 
 K = TypeVar("K", bound=Hashable)
 V = TypeVar("V")
@@ -25,7 +25,7 @@ class Cache(Generic[K, V]):
     def _expired(self, entry: CacheEntry[V]) -> bool:
         return entry.expires_at <= _now()
 
-    def get(self, key: K, default: Any = None) -> V | Any:
+    def get(self, key: K, default: Any = None) -> Union[V, Any]:
         entry = self._entries.get(key)
         if entry is None:
             return default

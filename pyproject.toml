@@ -1,9 +1,9 @@
 [project]
 name = "web-snippets"
-version = "0.1.0"
+version = "0.1.1"
 description = "REST API for misc web snippets for usage in dashboards (e.g. HomeAssistant)"
 readme = "README.md"
-authors = [{ name = "Stefan", email = "stefan@sniner.dev" }]
+authors = [{ name = "Stefan Schönberger", email = "stefan@sniner.dev" }]
 requires-python = ">=3.12,<3.14"
 dependencies = [
     "fastapi>=0.112,<0.113",
