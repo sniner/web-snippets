@@ -65,16 +65,37 @@ curl "http://localhost:8000/api/v1/kachelmann/14daystrend/2950159-berlin"
 
 ### Authentication
 
-If the environment variable `API_TOKEN` is set, all snippet endpoints require
-a matching `?access_token=<token>` query parameter:
+The service itself is **open by default** — there is no built-in
+authentication unless you enable it. For deployments reachable from the
+internet, protect it one way or another:
 
-```bash
-API_TOKEN=mysecret uv run web-snippets
-curl "http://localhost:8000/api/v1/kachelmann/14daystrend/2950159-berlin?access_token=mysecret"
-```
+* **Reverse proxy in front (my setup):** bind the container to loopback only
+  (e.g. `127.0.0.1:28000:8000`) and let nginx/Caddy/Traefik terminate TLS,
+  forward only the API path, and validate a token. Example nginx snippet
+  checking an `?access_token=...` query parameter:
 
-If `API_TOKEN` is not set, the endpoints are open (fine for LAN-only use,
-**not** for public exposure). `/healthz` is always accessible.
+  ```nginx
+  map $arg_access_token $auth_ok {
+      default 0;
+      "<your-token>" 1;
+  }
+  ...
+  location /api/v1/ {
+      if ($auth_ok = 0) { return 404; }
+      proxy_pass http://127.0.0.1:28000;
+  }
+  ```
+
+* **Built-in token check (optional):** set the `API_TOKEN` environment
+  variable, then all snippet endpoints require a matching
+  `?access_token=<token>` query parameter:
+
+  ```bash
+  API_TOKEN=mysecret uv run web-snippets
+  curl "http://localhost:8000/api/v1/kachelmann/14daystrend/2950159-berlin?access_token=mysecret"
+  ```
+
+`/healthz` is always accessible.
 
 ## Home Assistant Integration
 
@@ -82,8 +103,11 @@ Add it as a **Webpage card**:
 
 ```yaml
 type: iframe
-url: http://<your-host>:8000/api/v1/kachelmann/14daystrend/2950159-berlin?access_token=<token>
+url: http://<your-host>:8000/api/v1/kachelmann/14daystrend/2950159-berlin
 ```
+
+If your deployment requires a token (see *Authentication*), append
+`?access_token=<token>` to the URL.
 
 Notes:
 
