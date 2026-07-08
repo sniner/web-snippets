@@ -39,7 +39,9 @@ def get_kachelmann_trend(location: str) -> CacheItem:
         frag = webutils.first_fragment_by_selector(page, KACHELMANN_TREND_SHORT_SELECTOR, outer=True)
         if frag:
             base_for_assets = webutils.origin(page_url)
-            frag = assets.rewrite_assets(frag, base_url=base_for_assets)
+            # Kachelmann (Akamai) blockt den Asset-Proxy per TLS-Fingerprint,
+            # erlaubt aber direktes Laden im Browser -> absolute URLs statt Proxy.
+            frag = assets.rewrite_assets(frag, base_url=base_for_assets, mode="absolute")
         else:
             frag = "<p>Inhalt nicht gefunden</p>"
         return CacheItem(page_url, frag, 200)

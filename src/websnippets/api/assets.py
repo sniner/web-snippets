@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import logging
 import re
-from typing import Optional
+from typing import Literal, Optional
 from urllib.parse import urljoin, urlparse, quote
 
 import httpx
@@ -22,9 +22,15 @@ PROXY_ENDPOINT = "/api/v1/proxy"
 
 def _proxy_url(url_val: Optional[str], *, base_url: str) -> Optional[str]:
     """Baut die Proxy-URL für url_val relativ zu base_url."""
-    if not url_val:
+    if not url_val or url_val.startswith(("#", "data:", "blob:")):
         return None
     return f"{PROXY_ENDPOINT}?_base={quote(base_url, safe='')}&_url={quote(url_val, safe='')}"
+
+def _absolute_url(url_val: Optional[str], *, base_url: str) -> Optional[str]:
+    """Löst url_val relativ zu base_url zu einer absoluten URL auf."""
+    if not url_val or url_val.startswith(("#", "data:", "blob:")):
+        return None
+    return urljoin(base_url, url_val)
 
 def _first_attr_str(el: Tag, *keys: str) -> str | None:
     """Gibt den ersten Attributwert zurück, der ein str ist (sonst None)."""
@@ -34,11 +40,18 @@ def _first_attr_str(el: Tag, *keys: str) -> str | None:
             return v
     return None
 
-def rewrite_assets(html: str, base_url: str) -> str:
+def rewrite_assets(
+    html: str,
+    base_url: str,
+    mode: Literal["proxy", "absolute"] = "proxy",
+) -> str:
     """
-    Schreibt Quellen (img/src, SVG image/use hrefs, CSS url(...) in style)
-    auf /api/v1/proxy?_base=<base>&_url=<rel|abs> um.
+    Schreibt Quellen (img/src, SVG image/use hrefs, CSS url(...) in style) um:
+      - mode="proxy": auf /api/v1/proxy?_base=<base>&_url=<rel|abs>
+      - mode="absolute": auf absolute URLs relativ zu base_url (für Seiten,
+        deren CDN Nicht-Browser-Clients blockt, der Client aber direkt laden darf)
     """
+    _rewrite_url = _proxy_url if mode == "proxy" else _absolute_url
     soup = BeautifulSoup(html, "lxml")
 
     # <img>
@@ -46,7 +59,7 @@ def rewrite_assets(html: str, base_url: str) -> str:
         if not isinstance(el, Tag):
             continue
         src = _first_attr_str(el, "src", "data-src", "data-original", "data-lazy-src")
-        new = _proxy_url(src, base_url=base_url)
+        new = _rewrite_url(src, base_url=base_url)
         if new:
             el["src"] = new
         for k in ("srcset", "data-src", "data-original", "data-lazy-src",
@@ -59,7 +72,7 @@ def rewrite_assets(html: str, base_url: str) -> str:
         if not isinstance(el, Tag):
             continue
         href = _first_attr_str(el, "xlink:href", "href")
-        new = _proxy_url(href, base_url=base_url)
+        new = _rewrite_url(href, base_url=base_url)
         if new:
             el["xlink:href"] = new
             el["href"] = new
@@ -69,7 +82,7 @@ def rewrite_assets(html: str, base_url: str) -> str:
         if not isinstance(el, Tag):
             continue
         href = _first_attr_str(el, "xlink:href", "href")
-        new = _proxy_url(href, base_url=base_url)
+        new = _rewrite_url(href, base_url=base_url)
         if new:
             el["xlink:href"] = new
             el["href"] = new
@@ -82,7 +95,7 @@ def rewrite_assets(html: str, base_url: str) -> str:
 
         def repl(m: re.Match[str]) -> str:
             raw = m.group(1).strip("'\"")
-            proxed = _proxy_url(raw, base_url=base_url)
+            proxed = _rewrite_url(raw, base_url=base_url)
             return f"url({proxed})" if proxed else m.group(0)
 
         style_new = re.sub(r"url\(([^)]+)\)", repl, style)
