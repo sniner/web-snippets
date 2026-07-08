@@ -39,8 +39,8 @@ def get_kachelmann_trend(location: str) -> CacheItem:
         frag = webutils.first_fragment_by_selector(page, KACHELMANN_TREND_SHORT_SELECTOR, outer=True)
         if frag:
             base_for_assets = webutils.origin(page_url)
-            # Kachelmann (Akamai) blockt den Asset-Proxy per TLS-Fingerprint,
-            # erlaubt aber direktes Laden im Browser -> absolute URLs statt Proxy.
+            # Kachelmann (Akamai) blocks the asset proxy by TLS fingerprint,
+            # but allows direct loading in the browser -> absolute URLs instead of proxy.
             frag = assets.rewrite_assets(frag, base_url=base_for_assets, mode="absolute")
         else:
             frag = "<p>Inhalt nicht gefunden</p>"
@@ -63,8 +63,8 @@ _kachelmann_cache: cache.ActiveLoadCache[str, CacheItem] = cache.ActiveLoadCache
     lazy_load=get_kachelmann_trend,
     load_on_miss=True,
     wait_for_load=True,
-    ttl=3600*3,  # Daten bleiben 3 Stunden frisch
-    scan_interval=600,  # alle 10 Minuten nach veralteten Einträgen suchen
+    ttl=3600*3,  # data stays fresh for 3 hours
+    scan_interval=600,  # scan for stale entries every 10 minutes
 )
 
 @router.get("/api/v1/kachelmann/14daystrend/{location}", response_class=HTMLResponse)

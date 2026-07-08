@@ -13,12 +13,12 @@ LazyLoadRet = Union[V, Tuple[V, int]]
 
 class LazyLoadCache(Cache[K, V]):
     """
-    Erweiterter Cache mit stale-while-revalidate (SWR):
-    - Frische Werte: normal liefern.
-    - Abgelaufene Werte: bis 'max_stale' weiter liefern und im Hintergrund neu laden.
-    - 'lazy_load(key)' lädt nach, darf V oder (V, ttl_in_s) zurückgeben.
-    - Optional: load_on_miss -> Miss startet Hintergrund-Load, liefert aber 'default'.
-    Thread-sicher via RLock.
+    Extended cache with stale-while-revalidate (SWR):
+    - Fresh values: served as usual.
+    - Expired values: served until 'max_stale' while reloading in the background.
+    - 'lazy_load(key)' reloads; may return V or (V, ttl_in_s).
+    - Optional: load_on_miss -> a miss starts a background load but returns 'default'.
+    Thread-safe via RLock.
     """
 
     def __init__(
@@ -40,10 +40,10 @@ class LazyLoadCache(Cache[K, V]):
 
         self._lock = threading.RLock()
         self._refreshing: set[K] = set()
-        self._next_refresh_after: Dict[K, float] = {}  # per-key Backoff
+        self._next_refresh_after: Dict[K, float] = {}  # per-key backoff
 
     def _within_stale_window(self, entry: CacheEntry[V]) -> bool:
-        # max_stale==0 bedeutet: stale unbegrenzt zulassen, bis Revalidate fertig
+        # max_stale==0 means: allow stale indefinitely until revalidation finishes
         return (self.max_stale == 0) or (_now() <= entry.expires_at + self.max_stale)
 
     def _spawn_refresh_if_needed(self, key: K) -> None:
@@ -105,7 +105,7 @@ class LazyLoadCache(Cache[K, V]):
                 self._spawn_refresh_if_needed(key)
                 return entry.value
 
-            # außerhalb Stale-Fenster ODER SWR aus -> wie Basis: löschen & default
+            # outside the stale window OR SWR disabled -> like base: delete & default
             del self._entries[key]
             return default
 
@@ -120,13 +120,13 @@ class LazyLoadCache(Cache[K, V]):
             self._next_refresh_after.pop(key, None)
 
     def __contains__(self, key: K) -> bool:
-        # Bewahrt das Semantik der Basis: True nur für frische Einträge
+        # Preserves the base semantics: True only for fresh entries
         with self._lock:
             entry = self._entries.get(key)
             return bool(entry and not self._expired(entry))
 
     def purge(self) -> int:
-        # Entfernt nur Einträge, die nicht mehr als „stale ok“ gelten
+        # Removes only entries that no longer qualify as "stale ok"
         now = _now()
         with self._lock:
             dead_keys = [

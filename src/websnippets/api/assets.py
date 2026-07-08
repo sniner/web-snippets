@@ -21,19 +21,19 @@ PROXY_ENDPOINT = "/api/v1/proxy"
 
 
 def _proxy_url(url_val: Optional[str], *, base_url: str) -> Optional[str]:
-    """Baut die Proxy-URL für url_val relativ zu base_url."""
+    """Builds the proxy URL for url_val relative to base_url."""
     if not url_val or url_val.startswith(("#", "data:", "blob:")):
         return None
     return f"{PROXY_ENDPOINT}?_base={quote(base_url, safe='')}&_url={quote(url_val, safe='')}"
 
 def _absolute_url(url_val: Optional[str], *, base_url: str) -> Optional[str]:
-    """Löst url_val relativ zu base_url zu einer absoluten URL auf."""
+    """Resolves url_val relative to base_url into an absolute URL."""
     if not url_val or url_val.startswith(("#", "data:", "blob:")):
         return None
     return urljoin(base_url, url_val)
 
 def _first_attr_str(el: Tag, *keys: str) -> str | None:
-    """Gibt den ersten Attributwert zurück, der ein str ist (sonst None)."""
+    """Returns the first attribute value that is a str (None otherwise)."""
     for k in keys:
         v = el.get(k)
         if isinstance(v, str):
@@ -46,10 +46,11 @@ def rewrite_assets(
     mode: Literal["proxy", "absolute"] = "proxy",
 ) -> str:
     """
-    Schreibt Quellen (img/src, SVG image/use hrefs, CSS url(...) in style) um:
-      - mode="proxy": auf /api/v1/proxy?_base=<base>&_url=<rel|abs>
-      - mode="absolute": auf absolute URLs relativ zu base_url (für Seiten,
-        deren CDN Nicht-Browser-Clients blockt, der Client aber direkt laden darf)
+    Rewrites sources (img/src, SVG image/use hrefs, CSS url(...) in style):
+      - mode="proxy": to /api/v1/proxy?_base=<base>&_url=<rel|abs>
+      - mode="absolute": to absolute URLs relative to base_url (for sites
+        whose CDN blocks non-browser clients but allows direct loading
+        by the client)
     """
     _rewrite_url = _proxy_url if mode == "proxy" else _absolute_url
     soup = BeautifulSoup(html, "lxml")
@@ -120,13 +121,13 @@ _http_client = httpx.Client(
 
 @router.get(PROXY_ENDPOINT)
 def proxy(
-    _url: str = Query(..., description="relative oder absolute URL"),
-    _base: Optional[str] = Query(None, description="Base-URL für Relativauflösung"),
+    _url: str = Query(..., description="relative or absolute URL"),
+    _base: Optional[str] = Query(None, description="base URL for resolving relative URLs"),
 ) -> Response:
     """
-    Generischer Proxy:
-      - Relatives `_url` ⇒ `_base` MUSS gesetzt sein.
-      - Absolutes `_url` ⇒ `_base` optional (nur Referer/Origin).
+    Generic proxy:
+      - Relative `_url` ⇒ `_base` MUST be set.
+      - Absolute `_url` ⇒ `_base` optional (only Referer/Origin).
     """
     target = _url
     if not urlparse(target).scheme:

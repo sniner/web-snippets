@@ -117,7 +117,7 @@ class Browser:
         try:
             el.click()
         except Exception:
-            # Fallback via JS (überdeckt Overlay-Fälle)
+            # Fallback via JS (covers overlay cases)
             self._driver.execute_script("arguments[0].click()", el)
 
     def _skip_consent_dialog(self) -> None:
@@ -152,7 +152,7 @@ class Browser:
 
     def _wait_for_js_predicate(self, js_condition: str, timeout: int) -> None:
         """
-        js_condition muss JS sein, das true/false zurückgibt, z.B.:
+        js_condition must be JS that returns true/false, e.g.:
         "return !!document.querySelector('#app-root') && window.appReady === true;"
         """
         WebDriverWait(self._driver, timeout).until(
@@ -161,21 +161,21 @@ class Browser:
 
     def _scroll_stepwise(self, step_px: int = 900, idle_ms: int = 600, hard_timeout: int = 20):
         """
-        Scrollt die Seite in festen Schritten (step_px) von oben nach unten.
-        Nach jedem Schritt wird kurz gewartet. Beendet, wenn sich die Gesamtseitenhöhe
-        (scrollHeight) für mindestens idle_ms Millisekunden nicht mehr ändert oder der
-        hard_timeout (Sekunden) erreicht ist.
+        Scrolls the page top to bottom in fixed steps (step_px), pausing briefly
+        after each step. Stops once the total page height (scrollHeight) has not
+        changed for at least idle_ms milliseconds, or when hard_timeout (seconds)
+        is reached.
 
-        Zweck:
-          - Triggert Lazy-Loading, das an Viewport-Überschreitungen/Element-Sichtbarkeit hängt
-            (IntersectionObserver, virtuelle Listen, Bildergalerien).
-          - Geeignet für Feeds/Grids, bei denen Inhalte bereits "mittendrin" beim Durchscrollen
-            nachgeladen werden – nicht erst am Seitenende.
+        Purpose:
+          - Triggers lazy loading tied to viewport crossings/element visibility
+            (IntersectionObserver, virtual lists, image galleries).
+          - Suited for feeds/grids where content is loaded "along the way" while
+            scrolling through - not only at the end of the page.
 
-        Hinweise:
-          - step_px größer → schneller, aber evtl. weniger zuverlässig für kleine Trigger.
-          - step_px kleiner → zuverlässiger, aber langsamer.
-          - idle_ms bestimmt, wie lange keine Höhenänderung auftreten darf, um „stabil“ zu sein.
+        Notes:
+          - Larger step_px → faster, but possibly less reliable for small triggers.
+          - Smaller step_px → more reliable, but slower.
+          - idle_ms defines how long the height must remain unchanged to count as "stable".
         """
         start = time.time()
         last_height = 0
@@ -192,16 +192,16 @@ class Browser:
 
     def _scroll_to_end_until_stable(self, idle_ms: int, hard_timeout: int) -> None:
         """
-        Springt wiederholt direkt an das (aktuelle) Seitenende und wartet,
-        bis sich die Gesamtseitenhöhe (scrollHeight) für mindestens idle_ms
-        Millisekunden nicht mehr ändert – oder bis hard_timeout (Sekunden) erreicht ist.
+        Repeatedly jumps straight to the (current) end of the page and waits
+        until the total page height (scrollHeight) has not changed for at least
+        idle_ms milliseconds - or until hard_timeout (seconds) is reached.
 
-        Zweck:
-            - Triggert Lazy-Load-Mechaniken, die *am Seitenende* feuern
-            (klassisches „Infinite Scroll“/„Load more“ am unteren Rand).
-        Eigenschaften:
-            - Schnell (wenige Sprünge), aber löst keine Viewport-basierten
-            Lazy-Loads aus, die *mittendrin* Sichtbarkeit benötigen.
+        Purpose:
+            - Triggers lazy-load mechanics that fire *at the end of the page*
+            (classic "infinite scroll"/"load more" at the bottom).
+        Properties:
+            - Fast (few jumps), but does not trigger viewport-based lazy loads
+            that require visibility *along the way*.
         """
         start = time.time()
         last_height = -1
@@ -212,7 +212,7 @@ class Browser:
             if current_height != last_height:
                 last_height = current_height
                 last_change = time.time()
-            # ein Stück scrollen
+            # scroll a bit further
             self._execute_script("window.scrollTo(0, arguments[0]);", current_height)
             time.sleep(0.3)
             # idle?
@@ -220,12 +220,12 @@ class Browser:
                 break
             if time.time() - start > hard_timeout:
                 break
-        # kurz nachziehen
+        # settle briefly
         time.sleep(0.2)
 
     def _wait_resources_quiet(self, idle_ms: int, timeout: int) -> None:
         """
-        Nutzt Performance-API: warte, bis Anzahl geladener Ressourcen stabil ist.
+        Uses the Performance API: wait until the number of loaded resources is stable.
         """
         start = time.time()
         last_count = -1
@@ -235,7 +235,7 @@ class Browser:
             try:
                 count = self._execute_script("return performance.getEntriesByType('resource').length;")
             except Exception:
-                # Manche Seiten verbieten das – dann einfach abbrechen
+                # Some pages forbid this - just bail out then
                 return
             if count != last_count:
                 last_count = count
@@ -262,31 +262,31 @@ class Browser:
         selector_visible: bool = True,
     ) -> str:
         """
-        Lädt URL und gibt den gesamten HTML-Quelltext zurück.
-        Wartelogik:
+        Loads URL and returns the full HTML source.
+        Wait logic:
           - readyState 'complete'
-          - optional: ready_selector ODER ready_js
-          - optional: Scrollen bis Seitenhöhe stabil (Lazy Load)
-          - Ressourcenanzahl stabil (Performance-API)
+          - optional: ready_selector OR ready_js
+          - optional: scroll until page height is stable (lazy load)
+          - resource count stable (Performance API)
         """
         self._driver.get(url)
 
         if do_consent_skip:
-            # Schnell nach sichtbaren Dialogen schauen
+            # Quick check for visible dialogs
             self._skip_consent_dialog()
 
         timeout = wait_timeout or DEFAULT_TIMEOUT
 
-        # Grundzustand: DOM geladen
+        # Base state: DOM loaded
         self._wait_ready_state_complete(timeout)
 
-        # Optionaler „Fertig“-Trigger
+        # Optional "ready" trigger
         if ready_selector:
             self._wait_for_selector(ready_selector, timeout, visible=selector_visible)
         if ready_js:
             self._wait_for_js_predicate(ready_js, timeout)
 
-        # Lazy-Load anschubsen
+        # Nudge lazy loading
         if do_scroll_lazyload:
             if scroll_strategy == "end":
                 self._scroll_to_end_until_stable(
@@ -300,10 +300,10 @@ class Browser:
                     hard_timeout=hard_scroll_timeout
                 )
 
-        # Ressourcen zur Ruhe kommen lassen
+        # Let resources settle
         self._wait_resources_quiet(idle_ms=quiet_idle_ms, timeout=timeout)
 
-        # Gesamtes HTML zurückgeben
+        # Return the full HTML
         return self._driver.page_source
 
 if __name__ == "__main__":

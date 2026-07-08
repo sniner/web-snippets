@@ -9,17 +9,17 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
       fonts-noto fonts-liberation \
     && rm -rf /var/lib/apt/lists/*
 
-# 2) uv installieren
+# 2) install uv
 RUN apt-get update && apt-get install -y --no-install-recommends \
       curl ca-certificates tar xz-utils \
     && curl -LsSf https://astral.sh/uv/install.sh | sh \
     && rm -rf /var/lib/apt/lists/*
 
-# 3) Deps cachen
+# 3) cache deps
 COPY pyproject.toml uv.lock* ./
 RUN uv sync --no-dev
 
-# 4) App rein
+# 4) add the app
 COPY src ./src
 
 EXPOSE 8000

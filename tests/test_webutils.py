@@ -26,7 +26,7 @@ def test_origin(url, expected):
     assert origin(url) == expected
 
 
-# ---------- Beispiel-HTML ----------
+# ---------- sample HTML ----------
 
 HTML_DOC = """
 <!doctype html>
@@ -45,7 +45,7 @@ HTML_DOC = """
 
 def test_first_fragment_outer_single_selector():
     frag = first_fragment_by_selector(HTML_DOC, "#a", outer=True)
-    # Robust gegen Attributreihenfolge: prüfe Tag und Attribute unabhängig
+    # Robust against attribute order: check tag and attributes independently
     assert frag is not None
     assert frag.startswith("<div")
     assert 'id="a"' in frag
@@ -55,14 +55,14 @@ def test_first_fragment_outer_single_selector():
 
 def test_first_fragment_inner_single_selector():
     frag = first_fragment_by_selector(HTML_DOC, "#a", outer=False)
-    # innerHTML der div#a: <span>A<span>1</span></span> (Whitespace tolerant)
+    # innerHTML of div#a: <span>A<span>1</span></span> (whitespace tolerant)
     assert frag is not None
     assert "A" in frag
     assert "<span>1</span>" in frag
 
 
 def test_first_fragment_multiple_selectors_union_first_in_doc_order():
-    # Beide Selektoren matchen, erwartet wird #a (DOM-Order)
+    # Both selectors match; #a is expected (DOM order)
     frag = first_fragment_by_selector(HTML_DOC, ("#b", "#a"), outer=True)
     assert frag is not None
     assert 'id="a"' in frag
@@ -71,7 +71,7 @@ def test_first_fragment_multiple_selectors_union_first_in_doc_order():
 
 def test_first_fragment_iterable_selectors():
     frag = first_fragment_by_selector(HTML_DOC, ["article#c", "section.alt"], outer=False)
-    # section.alt (#b) liegt vor article#c im DOM, deshalb <p>B</p>
+    # section.alt (#b) precedes article#c in the DOM, hence <p>B</p>
     assert frag is not None
     assert "<p>B</p>" in frag
 
@@ -111,10 +111,10 @@ def test_fragments_multiple_selectors_union_and_dedupe_true():
       <p id="y" class="a">Y</p>
     </div>
     """.strip()
-    # ".a,.b" liefert jeden Knoten nur einmal – selbst wenn er beide matched.
+    # ".a,.b" yields each node only once - even if it matches both.
     frags = list(fragments_by_selector(html, (".a", ".b"), outer=True, dedupe=True))
     assert len(frags) == 2
-    # Dokumentreihenfolge: x, y
+    # document order: x, y
     assert 'id="x"' in frags[0]
     assert 'id="y"' in frags[1]
 
@@ -127,8 +127,8 @@ def test_fragments_multiple_selectors_union_and_dedupe_false():
     </div>
     """.strip()
     frags = list(fragments_by_selector(html, (".a", ".b"), outer=True, dedupe=False))
-    # Hinweis: Auch ohne Dedupe bleibt es bei 2 Treffern, weil
-    # BeautifulSoup `.select(".a,.b")` jeden Node nur einmal zurückgibt.
+    # Note: even without dedupe there are still 2 matches, because
+    # BeautifulSoup `.select(".a,.b")` returns each node only once.
     assert len(frags) == 2
     assert 'id="x"' in frags[0]
     assert 'id="y"' in frags[1]

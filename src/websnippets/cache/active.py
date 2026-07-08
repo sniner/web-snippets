@@ -13,27 +13,26 @@ log = logging.getLogger(__name__)
 
 class ActiveLoadCache(Cache[K, V]):
     """
-    Refresh-Ahead Cache (proaktives Nachladen):
-    - Frische Werte werden normal geliefert.
-    - Abgelaufene Werte werden standardmäßig weiterhin geliefert (stale),
-      während im Hintergrund sofort neu geladen wird.
-      Dieses Verhalten lässt sich global (allow_stale_default) oder pro get()
-      via allow_stale=False unterbinden.
-    - Ein periodischer Scanner lädt abgelaufene Einträge aktiv nach,
-      ohne dass ein get() sie anfasst.
-    - lazy_load(key) darf V oder (V, ttl_in_s) zurückgeben.
-    - Fehler beim Nachladen erzeugen pro Key ein Backoff-Fenster.
+    Refresh-ahead cache (proactive reloading):
+    - Fresh values are served as usual.
+    - Expired values are still served by default (stale) while an immediate
+      reload happens in the background. This behavior can be disabled
+      globally (allow_stale) or per get() via allow_stale=False.
+    - A periodic scanner actively reloads expired entries without any get()
+      touching them.
+    - lazy_load(key) may return V or (V, ttl_in_s).
+    - Reload failures create a per-key backoff window.
 
-    Parameter:
-        ttl:                Default-TTL neuer/geladener Werte.
-        lazy_load:          Callable zum Nachladen (fehlend/abgelaufen).
-        scan_interval:      Sekundentakt für den aktiven Scan.
-        refresh_backoff:    Sek. Sperrfrist nach fehlgeschlagenem Nachladen.
-        allow_stale_default:Standard für get(..., allow_stale=?).
-        load_on_miss:       Miss triggert Hintergrund-Load.
-        wait_for_load:      Bei Miss synchron laden und Ergebnis liefern.
+    Parameters:
+        ttl:                Default TTL of new/loaded values.
+        lazy_load:          Callable for reloading (missing/expired).
+        scan_interval:      Interval in seconds for the active scan.
+        refresh_backoff:    Seconds of hold-off after a failed reload.
+        allow_stale:        Default for get(..., allow_stale=?).
+        load_on_miss:       A miss triggers a background load.
+        wait_for_load:      On a miss, load synchronously and return the result.
 
-    Thread-sicher via RLock; Hintergrundthreads sind daemon=True.
+    Thread-safe via RLock; background threads are daemon=True.
     """
 
     def __init__(
@@ -57,7 +56,7 @@ class ActiveLoadCache(Cache[K, V]):
 
         self._lock = threading.RLock()
         self._refreshing: set[K] = set()
-        self._next_refresh_after: Dict[K, float] = {}  # per-key Backoff
+        self._next_refresh_after: Dict[K, float] = {}  # per-key backoff
 
         self._stop = threading.Event()
         self._scanner = threading.Thread(target=self._scan_loop, daemon=True)
@@ -78,10 +77,10 @@ class ActiveLoadCache(Cache[K, V]):
             entry = self._entries.get(key)
 
             if entry is None:
-                # Miss: optional sofort laden
+                # miss: optionally load right away
                 if self.lazy_load and self.load_on_miss:
                     if self.wait_for_load:
-                        self._refresh_worker(key)  # synchron
+                        self._refresh_worker(key)  # synchronous
                         entry = self._entries.get(key)
                         return entry.value if entry else default
                     else:
@@ -93,16 +92,16 @@ class ActiveLoadCache(Cache[K, V]):
 
             # expired
             if allow_stale_eff:
-                # sofort Refresh anstoßen, aber stale liefern
+                # trigger a refresh immediately, but serve stale
                 self._spawn_refresh_if_needed(key)
                 return entry.value
 
-            # kein stale gewünscht -> wie Basis: löschen & default
+            # stale not wanted -> like base: delete & default
             del self._entries[key]
             return default
 
     def shutdown(self, *, join_timeout: Optional[float] = 1.0) -> None:
-        """Scanner sauber beenden (optional)."""
+        """Shut down the scanner cleanly (optional)."""
         self._stop.set()
         self._scanner.join(timeout=join_timeout)
 
@@ -147,7 +146,7 @@ class ActiveLoadCache(Cache[K, V]):
                 self._refreshing.discard(key)
 
     def _scan_loop(self) -> None:
-        # Schlichte periodische Schleife; bewusst einfach gehalten.
+        # Plain periodic loop; deliberately kept simple.
         while not self._stop.is_set():
             now = _now()
             expired_keys: list[K] = []
@@ -155,18 +154,18 @@ class ActiveLoadCache(Cache[K, V]):
                 for k, e in self._entries.items():
                     if e.expires_at <= now:
                         expired_keys.append(k)
-            # Außerhalb des Locks Refreshs anstoßen
+            # Trigger refreshes outside the lock
             for k in expired_keys:
                 self._spawn_refresh_if_needed(k)
 
-            # Optional: auf nächstes ablaufendes Entry warten wäre aufwendiger;
-            # hier genügt ein fester Takt.
+            # Optional: waiting for the next expiring entry would be more
+            # elaborate; a fixed interval is good enough here.
             self._stop.wait(self.scan_interval)
 
     # ---- Housekeeping ----
 
     def __contains__(self, key: K) -> bool:
-        # True nur für frische Einträge
+        # True only for fresh entries
         with self._lock:
             entry = self._entries.get(key)
             return bool(entry and not self._expired(entry))

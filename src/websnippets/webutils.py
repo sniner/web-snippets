@@ -12,7 +12,7 @@ log = logging.getLogger(__name__)
 
 
 def origin(url: str) -> str:
-    """https://host[:port]/ aus URL extrahieren, mit trailing Slash."""
+    """Extract https://host[:port]/ from URL, with trailing slash."""
     s = urlsplit(url)
     return f"{s.scheme}://{s.netloc}/"
 
@@ -35,9 +35,9 @@ def first_fragment_by_selector(
     default: Optional[str] = None,
 ) -> Optional[str]:
     """
-    Liefert das erste Element (per CSS-Selektor) als HTML-Fragment.
+    Returns the first element (by CSS selector) as an HTML fragment.
     outer=True => outerHTML, outer=False => innerHTML.
-    Fallback: gibt `html` unverändert zurück, wenn kein Treffer.
+    Returns `default` if there is no match.
     """
     node = first_node_by_selector(html, selector)
     if isinstance(node, Tag):
@@ -72,10 +72,10 @@ def fragments_by_selector(
     dedupe: bool = True,
 ) -> Iterator[str]:
     """
-    Erzeugt alle Treffer (in Dokumentreihenfolge) als HTML-Fragmente.
-    - `selector`: CSS-Selektor(e). Mehrere Selektoren sind Union (`,`).
-    - `outer=True`: outerHTML, sonst innerHTML.
-    - `dedupe=True`: vermeidet Duplikate, falls ein Element mehrere Selektoren matcht.
+    Yields all matches (in document order) as HTML fragments.
+    - `selector`: CSS selector(s). Multiple selectors form a union (`,`).
+    - `outer=True`: outerHTML, otherwise innerHTML.
+    - `dedupe=True`: avoids duplicates if an element matches several selectors.
     """
     for node in nodes_by_selector(html, selector, dedupe=dedupe):
         yield str(node) if outer else "".join(str(c) for c in node.contents)
