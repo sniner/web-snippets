@@ -54,6 +54,7 @@ services:
 Responses:
 
   * `200 OK` – `text/html` with extracted snippet
+  * `401 Unauthorized` – missing/wrong `access_token` (only if `API_TOKEN` is set)
   * `4xx/5xx` – if target site is unreachable, selector not found, timeout etc.
 
 Example usage:
@@ -62,13 +63,26 @@ Example usage:
 curl "http://localhost:8000/api/v1/kachelmann/14daystrend/2950159-berlin"
 ```
 
+### Authentication
+
+If the environment variable `API_TOKEN` is set, all snippet endpoints require
+a matching `?access_token=<token>` query parameter:
+
+```bash
+API_TOKEN=mysecret uv run web-snippets
+curl "http://localhost:8000/api/v1/kachelmann/14daystrend/2950159-berlin?access_token=mysecret"
+```
+
+If `API_TOKEN` is not set, the endpoints are open (fine for LAN-only use,
+**not** for public exposure). `/healthz` is always accessible.
+
 ## Home Assistant Integration
 
 Add it as a **Webpage card**:
 
 ```yaml
 type: iframe
-url: http://<your-host>:8000/api/v1/kachelmann/14daystrend/2950159-berlin
+url: http://<your-host>:8000/api/v1/kachelmann/14daystrend/2950159-berlin?access_token=<token>
 ```
 
 Notes:

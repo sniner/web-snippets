@@ -7,7 +7,8 @@ from fastapi.responses import PlainTextResponse
 
 import uvicorn
 
-from . import assets, kachelmann
+from . import kachelmann
+from .. import commons
 
 
 log = logging.getLogger(__name__)
@@ -21,7 +22,8 @@ def healthz() -> PlainTextResponse:
 
 
 def main() -> None:
-    app.include_router(assets.router)
+    if commons.API_TOKEN is None:
+        log.warning("API_TOKEN is not set - endpoints are accessible without a token")
     app.include_router(kachelmann.router)
     try:
         uvicorn.run(app, host="0.0.0.0", port=8000, reload=False)

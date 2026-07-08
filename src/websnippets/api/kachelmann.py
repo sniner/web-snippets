@@ -7,16 +7,16 @@ import traceback
 from dataclasses import dataclass
 from typing import Optional, Tuple
 
-from . import assets, snippet
+from . import assets, auth, snippet
 from .. import browser, cache, commons, utils, webutils
 
 log = logging.getLogger(__name__)
 
-from fastapi import APIRouter, Request, Path, Query
+from fastapi import APIRouter, Depends, Request, Path, Query
 from fastapi.responses import HTMLResponse, PlainTextResponse
 
 
-router = APIRouter()
+router = APIRouter(dependencies=[Depends(auth.require_token)])
 
 
 KACHELMANN_DEFAULT_LOCATION="2950159-berlin"
@@ -39,9 +39,7 @@ def get_kachelmann_trend(location: str) -> CacheItem:
         frag = webutils.first_fragment_by_selector(page, KACHELMANN_TREND_SHORT_SELECTOR, outer=True)
         if frag:
             base_for_assets = webutils.origin(page_url)
-            # Kachelmann (Akamai) blocks the asset proxy by TLS fingerprint,
-            # but allows direct loading in the browser -> absolute URLs instead of proxy.
-            frag = assets.rewrite_assets(frag, base_url=base_for_assets, mode="absolute")
+            frag = assets.rewrite_assets(frag, base_url=base_for_assets)
         else:
             frag = "<p>Inhalt nicht gefunden</p>"
         return CacheItem(page_url, frag, 200)

@@ -2,31 +2,16 @@ from __future__ import annotations
 
 import logging
 import re
-from typing import Literal, Optional
-from urllib.parse import urljoin, urlparse, quote
+from urllib.parse import urljoin
 
-import httpx
 from bs4 import BeautifulSoup
 from bs4.element import Tag
-from fastapi import APIRouter, Query
-from fastapi.responses import Response
-
-from .. import browser, commons, webutils
 
 
 log = logging.getLogger(__name__)
 
 
-PROXY_ENDPOINT = "/api/v1/proxy"
-
-
-def _proxy_url(url_val: Optional[str], *, base_url: str) -> Optional[str]:
-    """Builds the proxy URL for url_val relative to base_url."""
-    if not url_val or url_val.startswith(("#", "data:", "blob:")):
-        return None
-    return f"{PROXY_ENDPOINT}?_base={quote(base_url, safe='')}&_url={quote(url_val, safe='')}"
-
-def _absolute_url(url_val: Optional[str], *, base_url: str) -> Optional[str]:
+def _absolute_url(url_val: str | None, *, base_url: str) -> str | None:
     """Resolves url_val relative to base_url into an absolute URL."""
     if not url_val or url_val.startswith(("#", "data:", "blob:")):
         return None
@@ -40,19 +25,14 @@ def _first_attr_str(el: Tag, *keys: str) -> str | None:
             return v
     return None
 
-def rewrite_assets(
-    html: str,
-    base_url: str,
-    mode: Literal["proxy", "absolute"] = "proxy",
-) -> str:
+def rewrite_assets(html: str, base_url: str) -> str:
     """
-    Rewrites sources (img/src, SVG image/use hrefs, CSS url(...) in style):
-      - mode="proxy": to /api/v1/proxy?_base=<base>&_url=<rel|abs>
-      - mode="absolute": to absolute URLs relative to base_url (for sites
-        whose CDN blocks non-browser clients but allows direct loading
-        by the client)
+    Rewrites sources (img/src, SVG image/use hrefs, CSS url(...) in style)
+    to absolute URLs relative to base_url. The assets are then loaded
+    directly by the client's browser, which also works for sites whose CDN
+    blocks non-browser clients (e.g. by TLS fingerprint), as long as they
+    allow hotlinking.
     """
-    _rewrite_url = _proxy_url if mode == "proxy" else _absolute_url
     soup = BeautifulSoup(html, "lxml")
 
     # <img>
@@ -60,7 +40,7 @@ def rewrite_assets(
         if not isinstance(el, Tag):
             continue
         src = _first_attr_str(el, "src", "data-src", "data-original", "data-lazy-src")
-        new = _rewrite_url(src, base_url=base_url)
+        new = _absolute_url(src, base_url=base_url)
         if new:
             el["src"] = new
         for k in ("srcset", "data-src", "data-original", "data-lazy-src",
@@ -73,7 +53,7 @@ def rewrite_assets(
         if not isinstance(el, Tag):
             continue
         href = _first_attr_str(el, "xlink:href", "href")
-        new = _rewrite_url(href, base_url=base_url)
+        new = _absolute_url(href, base_url=base_url)
         if new:
             el["xlink:href"] = new
             el["href"] = new
@@ -83,7 +63,7 @@ def rewrite_assets(
         if not isinstance(el, Tag):
             continue
         href = _first_attr_str(el, "xlink:href", "href")
-        new = _rewrite_url(href, base_url=base_url)
+        new = _absolute_url(href, base_url=base_url)
         if new:
             el["xlink:href"] = new
             el["href"] = new
@@ -96,52 +76,11 @@ def rewrite_assets(
 
         def repl(m: re.Match[str]) -> str:
             raw = m.group(1).strip("'\"")
-            proxed = _rewrite_url(raw, base_url=base_url)
-            return f"url({proxed})" if proxed else m.group(0)
+            absolute = _absolute_url(raw, base_url=base_url)
+            return f"url({absolute})" if absolute else m.group(0)
 
         style_new = re.sub(r"url\(([^)]+)\)", repl, style)
         if style_new != style:
             el["style"] = style_new
 
     return str(soup)
-
-
-router = APIRouter()
-
-
-_http_client = httpx.Client(
-    timeout=15.0,
-    follow_redirects=True,
-    headers={
-        "User-Agent": browser.CHROME_USER_AGENT,
-        "Accept": "image/avif,image/webp,image/apng,image/*,*/*;q=0.8",
-        "Accept-Language": "de-DE,de;q=0.9,en-US;q=0.7",
-    },
-)
-
-@router.get(PROXY_ENDPOINT)
-def proxy(
-    _url: str = Query(..., description="relative or absolute URL"),
-    _base: Optional[str] = Query(None, description="base URL for resolving relative URLs"),
-) -> Response:
-    """
-    Generic proxy:
-      - Relative `_url` ⇒ `_base` MUST be set.
-      - Absolute `_url` ⇒ `_base` optional (only Referer/Origin).
-    """
-    target = _url
-    if not urlparse(target).scheme:
-        if not _base:
-            return Response("missing base", status_code=400)
-        target = urljoin(_base, _url)
-
-    referer_base = webutils.origin(_base) if _base else webutils.origin(target)
-
-    try:
-        r: httpx.Response = _http_client.get(target, headers={"Referer": referer_base})
-        ct = r.headers.get("content-type", "application/octet-stream")
-        headers = {"Cache-Control": f"public, max-age={commons.CACHE_TTL_SECONDS}"}
-        return Response(r.content, media_type=ct, headers=headers, status_code=r.status_code)
-    except Exception:
-        log.exception("proxy fetch failed for %s (base=%s)", target, _base)
-        return Response(status_code=502)
